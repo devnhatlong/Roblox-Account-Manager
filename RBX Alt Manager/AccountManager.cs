@@ -1416,6 +1416,92 @@ namespace RBX_Alt_Manager
             }
         }
 
+        private async void boneVNToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            if (!BoneVNAPI.HasKey)
+            {
+                MessageBox.Show("No BoneVN API key set.\n\nAdd this to RAMSettings.ini (close the app first):\n\n[BoneVN]\nApiKey=BONE_xxxx.your-secret", "BoneVN", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            string Combos = ShowDialog("Separate the accounts with new lines\nMust be in user:pass form", "Get Cookies via BoneVN", big: true);
+
+            if (Combos == "/UC") return;
+
+            // Keep the password per username so we can save it with the account the API returns
+            var Passwords = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            var Lines = new List<string>();
+
+            foreach (string Line in Combos.Split('\n'))
+            {
+                string Combo = Line.Trim();
+
+                if (!Combo.Contains(':')) continue;
+
+                string User = Combo.Substring(0, Combo.IndexOf(':'));
+                string Pass = Combo.Substring(Combo.IndexOf(':') + 1);
+
+                // The API echoes back "account" as either the username or the full user:pass, so key by both
+                Passwords[User] = Pass;
+                Passwords[Combo] = Pass;
+                Lines.Add(Combo);
+            }
+
+            if (Lines.Count == 0)
+            {
+                MessageBox.Show("No valid user:pass lines were entered.", "BoneVN", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                return;
+            }
+
+            BoneVNAPI.OrderResult Result;
+
+            try { Result = await BoneVNAPI.GetCookies(Lines, progress: s => Program.Logger.Info($"[BoneVN] {s}")); }
+            catch (Exception x)
+            {
+                Program.Logger.Error($"[BoneVN] {x}");
+                MessageBox.Show($"BoneVN request failed:\n{x.Message}", "BoneVN", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            if (!Result.Ok)
+            {
+                MessageBox.Show($"BoneVN order failed ({Result.Error}):\n{Result.Message}", "BoneVN", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                return;
+            }
+
+            int Added = 0;
+            var AddFailed = new List<string>();
+
+            foreach (var Pair in Result.Cookies)
+            {
+                if (!Passwords.TryGetValue(Pair.Key, out string Pass) && Pair.Key.Contains(":"))
+                    Passwords.TryGetValue(Pair.Key.Substring(0, Pair.Key.IndexOf(':')), out Pass);
+
+                Account Added_ = AddAccount(Pair.Value, Pass ?? string.Empty);
+
+                if (Added_ == null) // validation request may fail transiently, try once more
+                {
+                    await Task.Delay(1500);
+                    Added_ = AddAccount(Pair.Value, Pass ?? string.Empty);
+                }
+
+                if (Added_ != null) Added++;
+                else { AddFailed.Add(Pair.Key); Program.Logger.Error($"[BoneVN] Got a cookie for {Pair.Key} but Roblox rejected it (my/account/json failed). Cookie length: {Pair.Value?.Length}"); }
+            }
+
+            string Summary = $"Cookies received: {Result.Cookies.Count}\nAccounts added/updated: {Added}";
+
+            if (AddFailed.Count > 0)
+                Summary += $"\n\nCookie received but Roblox rejected it (check log): {string.Join(", ", AddFailed)}";
+
+            if (Result.Failed.Count > 0)
+                Summary += $"\nFailed: {Result.Failed.Count} ({string.Join(", ", Result.Failed.Select(f => $"{f.Key}: {f.Value}"))})";
+            if (Result.Skipped.Count > 0)
+                Summary += $"\nSkipped: {Result.Skipped.Count} ({string.Join(", ", Result.Skipped.Select(s => $"{s.Key}: {s.Value}"))})";
+
+            MessageBox.Show(Summary, "BoneVN", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+
         private void AccountsView_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (AccountsView.SelectedItems.Count != 1)

@@ -36,6 +36,12 @@ namespace RBX_Alt_Manager.Classes
         public Vector2 Size = new Vector2(880, 740), Position;
         public int Index = -1;
 
+        /// <summary>After a successful login, open the security page and click "Log Out of All Other Sessions".</summary>
+        public bool LogoutOtherSessions = AccountManager.General.Exists("LogoutOtherSessionsOnLogin") && AccountManager.General.Get<bool>("LogoutOtherSessionsOnLogin");
+
+        private const string SecurityPageUrl = "https://www.roblox.com/my/account#!/security";
+        private const string LogoutOthersButtonXPath = "//*[@id='session-management']//button[contains(normalize-space(.), 'Log Out of All Other Sessions')]";
+
         public AccountBrowser() { }
 
         public AccountBrowser(Account account, string Url = null, string Script = null, Func<Page, Task> PostNavigation = null)
@@ -321,17 +327,67 @@ namespace RBX_Alt_Manager.Classes
 
         private async Task AddAccount(CookieParam SecurityToken)
         {
+            page.RequestFinished -= Page_RequestFinished; // only handle the login once
+
+            string Token = SecurityToken.Value;
+
+            if (LogoutOtherSessions)
+            {
+                try { Token = await ClickLogOutOfOtherSessions() ?? Token; }
+                catch (Exception ex) { Program.Logger.Error($"Failed to log out of other sessions: {ex}"); }
+            }
+
             if (Proxy == null)
-                AccountManager.AddAccount(SecurityToken.Value, Password);
+                AccountManager.AddAccount(Token, Password);
             else
             {
-                await page.WaitForNavigationAsync();
-                AccountManager.AddAccount(SecurityToken.Value, Password, await page.EvaluateFunctionAsync<string>("() => { return fetch('/my/account/json').then(x=>x.text()); }"));
+                if (!LogoutOtherSessions) await page.WaitForNavigationAsync();
+                AccountManager.AddAccount(Token, Password, await page.EvaluateFunctionAsync<string>("() => { return fetch('/my/account/json').then(x=>x.text()); }"));
             }
 
             Password = null;
 
             await browser.DisposeAsync();
+        }
+
+        /// <summary>Opens the security page, clicks "Log Out of All Other Sessions" and returns the new .ROBLOSECURITY (the old one is invalidated).</summary>
+        private async Task<string> ClickLogOutOfOtherSessions()
+        {
+            // Let Roblox finish its post-login redirect so it doesn't cancel our navigation
+            var Start = DateTime.Now;
+            while (page.Url.Contains("/login") && (DateTime.Now - Start).TotalSeconds < 15)
+                await Task.Delay(250);
+
+            try { await page.GoToAsync(SecurityPageUrl, new NavigationOptions { Timeout = 60000 }); }
+            catch { await Task.Delay(1000); await page.GoToAsync(SecurityPageUrl, new NavigationOptions { Timeout = 60000 }); }
+
+            var Button = await page.WaitForXPathAsync(LogoutOthersButtonXPath, new WaitForSelectorOptions { Visible = true, Timeout = 30000 });
+
+            if (Button == null) return null;
+
+            var ResponseTask = page.WaitForResponseAsync(r => r.Request.Method == HttpMethod.Post && Regex.IsMatch(r.Url, "(signout|logout)fromallsessions", RegexOptions.IgnoreCase), new WaitForOptions { Timeout = 30000 });
+
+            await Button.ClickAsync();
+
+            // If Roblox shows a confirmation dialog, click its confirm button
+            while (!ResponseTask.IsCompleted)
+            {
+                await Task.Delay(500);
+
+                var Confirm = await page.XPathAsync("//*[@role='dialog']//button[contains(normalize-space(.), 'Log Out') or contains(normalize-space(.), 'Confirm')]");
+
+                if (Confirm.Length > 0) { try { await Confirm[0].ClickAsync(); } catch { } break; }
+            }
+
+            var Response = await ResponseTask;
+
+            if (!Response.Ok) return null;
+
+            await Task.Delay(500);
+
+            var Cookie = (await page.GetCookiesAsync("https://www.roblox.com/")).FirstOrDefault(c => c.Name == ".ROBLOSECURITY");
+
+            return Cookie?.Value;
         }
 
         public static void CreateGrid(Vector2 Size)

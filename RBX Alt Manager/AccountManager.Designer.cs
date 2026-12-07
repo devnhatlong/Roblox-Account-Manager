@@ -36,6 +36,7 @@ namespace RBX_Alt_Manager
             this.AddAccountsStrip = new System.Windows.Forms.ContextMenuStrip(this.components);
             this.manualToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.bulkUserPassToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
+            this.boneVNToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.byCookieToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.customURLJSToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.Remove = new System.Windows.Forms.Button();
@@ -146,6 +147,7 @@ namespace RBX_Alt_Manager
             this.AddAccountsStrip.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.manualToolStripMenuItem,
             this.bulkUserPassToolStripMenuItem,
+            this.boneVNToolStripMenuItem,
             this.byCookieToolStripMenuItem,
             this.customURLJSToolStripMenuItem});
             this.AddAccountsStrip.Name = "AddAccountsStrip";
@@ -164,7 +166,14 @@ namespace RBX_Alt_Manager
             this.bulkUserPassToolStripMenuItem.Size = new System.Drawing.Size(172, 22);
             this.bulkUserPassToolStripMenuItem.Text = "User:Pass";
             this.bulkUserPassToolStripMenuItem.Click += new System.EventHandler(this.bulkUserPassToolStripMenuItem_Click);
-            // 
+            //
+            // boneVNToolStripMenuItem
+            //
+            this.boneVNToolStripMenuItem.Name = "boneVNToolStripMenuItem";
+            this.boneVNToolStripMenuItem.Size = new System.Drawing.Size(172, 22);
+            this.boneVNToolStripMenuItem.Text = "BoneVN API (User:Pass)";
+            this.boneVNToolStripMenuItem.Click += new System.EventHandler(this.boneVNToolStripMenuItem_Click);
+            //
             // byCookieToolStripMenuItem
             // 
             this.byCookieToolStripMenuItem.Name = "byCookieToolStripMenuItem";
@@ -1177,6 +1186,7 @@ namespace RBX_Alt_Manager
         private System.Windows.Forms.ContextMenuStrip AddAccountsStrip;
         private System.Windows.Forms.ToolStripMenuItem manualToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem bulkUserPassToolStripMenuItem;
+        private System.Windows.Forms.ToolStripMenuItem boneVNToolStripMenuItem;
         private System.Windows.Forms.ToolStripMenuItem byCookieToolStripMenuItem;
         private System.Windows.Forms.ContextMenuStrip OpenBrowserStrip;
         private System.Windows.Forms.ToolStripMenuItem customURLToolStripMenuItem;
